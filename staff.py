@@ -132,6 +132,10 @@ class GroupMember:
         self.new_bookings = Counter()
         self.ignore_days = ignore_days or set()
 
+    def __repr__(self):
+        return f"GroupMember('{self.name}', person_number={self.person_number}, email='{self.email}', " \
+               f"person_id={self.person_id}, assignment_id={self.assignment_id})"
+
     def formal_name(self, surname_first: bool = True) -> str:
         """Return 'formal name', used e.g. in budget sheet."""
         first_name, surname = self.name_tuple
@@ -176,13 +180,13 @@ class GroupMember:
         oracle_days = {day for day, (absence_type, hrs) in self.get_oracle_leave_dates().items()
                        if start <= day <= end and absence_type in ('Annual Leave', 'Special Leave - Paid')}
         url = oracle.apps[('add_absences',)] if self.known_as == 'Ben' else ''
-        output = f'{self.known_as} {url}\n\t\tOutlook\tOracle\n\n'
+        output = f'{self.known_as} {url}\n\t\tOutlook\tOracle\n'
         in_either = outlook_days | oracle_days
         for day in sorted(in_either):
             output += '\t'.join((day.strftime('%d/%m/%Y'),
                                  '✔️  ' if day in outlook_days else '🔵  ' if day in self.ignore_days else '❌  ',
                                  '✔️  ' if day in oracle_days else '🔵  ' if day in self.ignore_days else '❌  '))
-            output += '\n\n'
+            output += '\n'
         print(output)
         # count of symmetric difference - i.e. days that are only in one set but not both (and not ignored)
         return (len(outlook_days - oracle_days - self.ignore_days),
@@ -376,7 +380,8 @@ class GroupMember:
             row = []
             for hour in hours:
                 table_body += ' ' * 28 + f'<td class="num">{hour:.02f}</td>\n'
-                row.append('' if isclose(hour, 0) else f'{hour:.02f}')  # use blanks instead of zero otherwise Fusion complains!
+                row.append('' if isclose(hour,
+                                         0) else f'{hour:.02f}')  # use blanks instead of zero otherwise Fusion complains!
             data_grid.append(','.join(row))  # columns separated by commas
             table_body += '                        </tr>\n'
         copy_text = ';'.join(data_grid)  # rows separated by semicolons
@@ -434,7 +439,8 @@ class GroupMember:
         if card_id:  # this might not work!
             print('Checking timecard version with id', card_id)
             fields = quote('timeCards,timeCardLayouts.timeCardFields,timeCards.timeEntries')
-            finder = quote(f'findByTimeCardId;UserContext=LINE_MANAGER,TimeCardId={card_id},AsOfDate={start.isoformat()},')
+            finder = quote(
+                f'findByTimeCardId;UserContext=LINE_MANAGER,TimeCardId={card_id},AsOfDate={start.isoformat()},')
             url = oracle.rest_url_2 + f'/timeCardEntryDetails?expand={fields}&finder={finder}&limit=5000&onlyData=true'
             response = requests.get(url, headers=headers)
             data = response.json()
@@ -600,5 +606,24 @@ def screenshot(web: WebDriver, screenshot_folder: Path | None = None):
         web.save_screenshot(screenshot_folder / datetime.now().strftime('%Y-%m-%d %H%M%S.png'))
 
 
+def person_lookup(auth, search: str):
+    url = f'{oracle.rest_url_alt_2}/workersLov'
+    params = {
+        'fields': 'AssignmentId,PersonId,DisplayName,AssignmentName,WorkEmailAddress,PersonNumber',
+        'finder': 'findByAction;' + ','.join([
+            'Action=EmployeeSummary',
+            'Context=MyTeam',
+            f'SearchTerms="{search}"',
+            'FilterAttributes=DisplayName AssignmentName WorkEmailAddress PersonNumber']),
+        'onlyData': 'true'}
+    response = requests.get(url, headers={'Authorization': auth}, params=params)
+    people = [GroupMember(item['DisplayName'], item['PersonNumber'], item['WorkEmailAddress'],
+                          person_id=item['PersonId'], assignment_id=item['AssignmentId'])
+              for item in response.json().get('items', [])]
+    print(*people, sep='\n')
+
+
 if __name__ == '__main__':
-    print(*sorted(site_holidays.keys()), sep='\n')
+    # print(*sorted(site_holidays.keys()), sep='\n')
+    web = oracle.go_to_oracle_page('team_timecards', wired=True)
+    print(person_lookup(web.auth, 'david dunning'))
