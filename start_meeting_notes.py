@@ -1,9 +1,11 @@
+import asyncio
 import os
 import re
 import signal
 import subprocess
 import sys
 from pathlib import Path
+from time import sleep
 from typing import Iterator
 
 try:
@@ -11,7 +13,10 @@ try:
 except ImportError:  # not available everywhere
     pyvda = None
 import outlook
-from work_folders import docs_folder, sharepoint_folder
+from work_folders import docs_folder, sharepoint_folder, user_profile
+
+sys.path.append(str(user_profile / 'GitHub' / 'SaveLiveCaptions' / 'src'))
+from function.texthook import hook as save_captions_hook
 
 
 def folder_match(name: str, test_against: str) -> bool:
@@ -58,6 +63,24 @@ def start_notes(meeting: outlook.AppointmentItem) -> None:
         outlook.clear_reminders()
         # Kill this process - otherwise get 'hanging prompt' issue while notes window is open
         # os.kill(os.getpid(), signal.SIGTERM)
+
+    asyncio.run(start_live_captions(notes_folder / f'{start_time.strftime("%Y-%m-%d")} {subject.translate(bad_chars)}.txt'))
+
+
+async def async_input(prompt: str = "") -> str:
+    """Runs standard blocking input() in a separate thread."""
+    return await asyncio.to_thread(input, prompt)
+
+
+async def start_live_captions(caption_filename: Path) -> None:
+    os.system(os.path.join(os.environ['WinDir'], 'system32', 'LiveCaptions.exe'))
+    # start captions recorder
+    close_event = asyncio.Event()
+    asyncio.create_task(save_captions_hook(str(caption_filename), close_event))
+    await async_input("Recording captions. Press ENTER to stop.\n")
+    close_event.set()
+    print('Finishing up...')
+    sleep(10)
 
 
 def open_file(filename: Path) -> None:
@@ -256,4 +279,5 @@ def ical_to_markdown(url: str) -> str:
 if __name__ == '__main__':
     # for meeting in outlook.get_appointments_in_range(-30, 30):
     #     print(meeting.Subject, go_to_folder(meeting), sep='; ')
-    create_note_file()
+    # create_note_file()
+    asyncio.run(start_live_captions(user_profile / 'Downloads' / 'test.txt'))
