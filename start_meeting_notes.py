@@ -1,7 +1,6 @@
 import asyncio
 import os
 import re
-import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -16,7 +15,7 @@ import outlook
 from work_folders import docs_folder, sharepoint_folder, user_profile
 
 sys.path.append(str(user_profile / 'GitHub' / 'SaveLiveCaptions' / 'src'))
-from function.texthook import hook as save_captions_hook
+from function.texthook import hook as save_captions
 
 
 def folder_match(name: str, test_against: str) -> bool:
@@ -48,7 +47,8 @@ def start_notes(meeting: outlook.AppointmentItem) -> None:
     start_time = outlook.get_meeting_time(meeting)
     subject = meeting.Subject.strip()  # remove leading and trailing spaces
     bad_chars = str.maketrans({char: ' ' for char in '*?/\\<>:|"'})  # can't use these in filenames
-    filename = notes_folder / f'{start_time.strftime("%Y-%m-%d")} {subject.translate(bad_chars)}.md'
+    file_stem = f'{start_time.strftime("%Y-%m-%d")} {subject.translate(bad_chars)}'
+    filename = notes_folder / f'{file_stem}.md'
     if not filename.exists() or filename.stat().st_size == 0:
         # Haven't created file yet: open it and put in title, date, attendees, agenda
         filename.write_text(notes_text(meeting), encoding='utf-8')
@@ -64,7 +64,7 @@ def start_notes(meeting: outlook.AppointmentItem) -> None:
         # Kill this process - otherwise get 'hanging prompt' issue while notes window is open
         # os.kill(os.getpid(), signal.SIGTERM)
 
-    asyncio.run(start_live_captions(notes_folder / f'{start_time.strftime("%Y-%m-%d")} {subject.translate(bad_chars)}.txt'))
+    asyncio.run(start_live_captions(notes_folder / f'{file_stem}.captions.txt'))
 
 
 async def async_input(prompt: str = "") -> str:
@@ -73,10 +73,11 @@ async def async_input(prompt: str = "") -> str:
 
 
 async def start_live_captions(caption_filename: Path) -> None:
+    """Start the Windows live caption generator, and record the captions to a file."""
     os.system(os.path.join(os.environ['WinDir'], 'system32', 'LiveCaptions.exe'))
     # start captions recorder
     close_event = asyncio.Event()
-    asyncio.create_task(save_captions_hook(str(caption_filename), close_event))
+    asyncio.create_task(save_captions(str(caption_filename), close_event))
     await async_input("Recording captions. Press ENTER to stop.\n")
     close_event.set()
     print('Finishing up...')
