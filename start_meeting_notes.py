@@ -33,27 +33,27 @@ def start_notes(meeting: outlook.AppointmentItem) -> None:
      Don't use the Zoom folder (this is often found in the meeting body).
      The file is in Markdown format, with the meeting title, date and attendees filled in at the top."""
     notes_folder = go_to_folder(meeting)
-    print(notes_folder)
 
     # special case for SCU weekly meeting
     if meeting.Subject == "SCU meeting":
         open_file(notes_folder / 'Helical' / 'Helical SCU Project Log.docx')
-        return
 
-    start_time = outlook.get_meeting_time(meeting)
-    subject = meeting.Subject.strip()  # remove leading and trailing spaces
-    bad_chars = str.maketrans({char: ' ' for char in '*?/\\<>:|"'})  # can't use these in filenames
-    file_stem = f'{start_time.strftime("%Y-%m-%d")} {subject.translate(bad_chars)}'
-    filename = notes_folder / f'{file_stem}.md'
-    if not filename.exists() or filename.stat().st_size == 0:
-        # Haven't created file yet: open it and put in title, date, attendees, agenda
-        filename.write_text(notes_text(meeting), encoding='utf-8')
+    else:
+        start_time = outlook.get_meeting_time(meeting)
+        subject = meeting.Subject.strip()  # remove leading and trailing spaces
+        bad_chars = str.maketrans({char: ' ' for char in '*?/\\<>:|"'})  # can't use these in filenames
+        file_stem = f'{start_time.strftime("%Y-%m-%d")} {subject.translate(bad_chars)}'
+        filename = notes_folder / f'{file_stem}.md'
+        if not filename.exists() or filename.stat().st_size == 0:
+            # Haven't created file yet: open it and put in title, date, attendees, agenda
+            filename.write_text(notes_text(meeting), encoding='utf-8')
 
-    open_file(filename)  # open the file in the associated program
+        open_file(filename)  # open the file in the associated program
+
     if outlook.direct:
         outlook.clear_reminders()
 
-    asyncio.run(start_live_captions(notes_folder / f'{file_stem}.captions.txt'))
+    start_live_captions(notes_folder / f'{file_stem}.captions.txt')
 
 
 async def async_input(prompt: str = "") -> str:
@@ -61,20 +61,28 @@ async def async_input(prompt: str = "") -> str:
     return await asyncio.to_thread(input, prompt)
 
 
-async def start_live_captions(caption_filename: Path) -> None:
+def start_live_captions(caption_filename: Path) -> None:
     """Start the Windows live caption generator, and record the captions to a file."""
-    os.system(os.path.join(os.environ['WinDir'], 'system32', 'LiveCaptions.exe'))
+    print('Starting live captions service')
+    live_captions_process = subprocess.Popen(os.path.join(os.environ['WinDir'], 'system32', 'LiveCaptions.exe'))
+    sleep(5)
     # start captions recorder
     close_event = asyncio.Event()
-    asyncio.create_task(save_captions(str(caption_filename), close_event))
-    await async_input("Recording captions. Press ENTER to stop.\n")
+    print("Recording captions. Press Ctrl-C to stop.\n")
+    try:
+        asyncio.run(save_captions(str(caption_filename), close_event))
+    except KeyboardInterrupt:
+        pass
     close_event.set()
+    live_captions_process.terminate()
+    print('Captions saved in', caption_filename)
     print('Finishing up...')
     sleep(10)
 
 
 def open_file(filename: Path) -> None:
     """Platform-independent version of os.startfile. Opens a file in the OS's default program."""
+    print(filename)
     command = ['cmd', '/c', 'start', "", str(filename)] if sys.platform == 'win32' else ["xdg-open", str(filename)]
     subprocess.Popen(command)
 
@@ -124,7 +132,7 @@ def clean_body(description: str) -> str:
             description = (description[:start] + description[end:]).strip()
     # snip out Teams joining instructions
     horizontal_line = '_' * 80
-    start = description.find(f'{horizontal_line}\nMicrosoft Teams Need help?')
+    start = description.find(f'{horizontal_line}\nMicrosoft Teams meeting')
     if start >= 0:
         end = description.rfind(horizontal_line) + 80
         if end >= 0:
@@ -269,5 +277,5 @@ def ical_to_markdown(url: str) -> str:
 if __name__ == '__main__':
     # for meeting in outlook.get_appointments_in_range(-30, 30):
     #     print(meeting.Subject, go_to_folder(meeting), sep='; ')
-    # create_note_file()
-    asyncio.run(start_live_captions(user_profile / 'Downloads' / 'test.txt'))
+    create_note_file()
+    # start_live_captions(user_profile / 'Downloads' / 'test.txt')
