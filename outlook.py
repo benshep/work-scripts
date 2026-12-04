@@ -1003,8 +1003,9 @@ def get_current_events(user: str = 'me', hours_ahead: float = 0.5,
         return connection.root.get_current_events(user, hours_ahead, min_count)
     i = 0
     syncing = False
+    start = 0
     while i < 60 or syncing:  # try for a minute or so
-        appointments = get_appointments_in_range(-7, 1 + hours_ahead / 24, user=user)
+        appointments = get_appointments_in_range(start, 1 + hours_ahead / 24, user=user)
         count = 0
         for _ in appointments:  # hack to count them since we can't enumerate a Restrict object
             count += 1
@@ -1021,6 +1022,7 @@ def get_current_events(user: str = 'me', hours_ahead: float = 0.5,
         sleep(1)
         syncing = any(handler.syncing for handler in event_handlers)
         i += 1
+        start = max(start - 1, -7)  # look further back, up to a week (for week-long events)
     else:
         print(f'Failed to find at least {min_count} events')
     # Sort by start time then subject, so we have a predictable order for events to be returned
@@ -1203,7 +1205,7 @@ def clear_reminders():
     """Clear all the pending Outlook reminders."""
     # New approach: just dismiss reminder window!
     autohotkey = Path(os.environ['ProgramFiles']) / 'AutoHotKey' / 'AutoHotKeyU64.exe'
-    subprocess.run([autohotkey, docs_folder / 'Scripts' / "dismiss_reminders.ahk"])
+    subprocess.Popen([autohotkey, docs_folder / 'Scripts' / "dismiss_reminders.ahk"])
 
 
 def inspect_events():
