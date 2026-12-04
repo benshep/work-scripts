@@ -1,5 +1,8 @@
 #NoEnv  ; Recommended for performance and compatibility with future AutoHotkey releases.
-; #Warn All, StdOut  ; Enable warnings to assist with detecting common errors.
-SendMode Input  ; Recommended for new scripts due to its superior speed and reliability.
-SetWorkingDir %A_ScriptDir%  ; Ensures a consistent starting directory.
-ControlSend,, !a, ahk_exe OUTLOOK.EXE
+; 2 = window title contains specified text
+SetTitleMatchMode, 2
+; 60 second timeout
+WinWait, Reminder(s), , 60
+Sleep, 5000
+; Press "Dismiss All" button in reminder window
+ControlClick, Button5, Reminder(s)

@@ -7,10 +7,6 @@ from pathlib import Path
 from time import sleep
 from typing import Iterator
 
-try:
-    import pyvda  # virtual desktops
-except ImportError:  # not available everywhere
-    pyvda = None
 import outlook
 from work_folders import docs_folder, sharepoint_folder, user_profile
 
@@ -53,16 +49,9 @@ def start_notes(meeting: outlook.AppointmentItem) -> None:
         # Haven't created file yet: open it and put in title, date, attendees, agenda
         filename.write_text(notes_text(meeting), encoding='utf-8')
 
-    if pyvda:  # switch to meetings desktop if possible
-        for desktop in pyvda.get_virtual_desktops():
-            if desktop.name == '🤝 Meetings':
-                desktop.go()
-                break
     open_file(filename)  # open the file in the associated program
     if outlook.direct:
         outlook.clear_reminders()
-        # Kill this process - otherwise get 'hanging prompt' issue while notes window is open
-        # os.kill(os.getpid(), signal.SIGTERM)
 
     asyncio.run(start_live_captions(notes_folder / f'{file_stem}.captions.txt'))
 

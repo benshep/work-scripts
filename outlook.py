@@ -12,6 +12,7 @@ from typing import Protocol, Callable
 from progress.bar import IncrementalBar, Bar
 
 from work_tools import floor_date, ceil_date
+from work_folders import docs_folder
 
 direct = sys.platform == 'win32'  # access Outlook directly on Windows
 if direct:
@@ -1201,18 +1202,8 @@ def get_dl_ral_holidays(year: int = datetime.now().year, whole_days: bool = True
 def clear_reminders():
     """Clear all the pending Outlook reminders."""
     # New approach: just dismiss reminder window!
-    subprocess.run([
-        Path(os.environ['ProgramFiles']) / 'AutoHotKey' / 'AutoHotKeyU64.exe',
-        "dismiss_reminders.ahk"
-    ], cwd=Path(__file__).parent)
-    # reminders = get_outlook().Reminders
-    # with IncrementalBar('Clearing reminders', max=reminders.Count) as bar:
-    #     for i in range(reminders.Count, 0, -1):  # one-based, go backwards through them
-    #         bar.next()
-    #         reminder = reminders.Item(i)
-    #         if reminder.IsVisible:
-    #             report(reminder.Caption)
-    #             reminder.Dismiss()
+    autohotkey = Path(os.environ['ProgramFiles']) / 'AutoHotKey' / 'AutoHotKeyU64.exe'
+    subprocess.run([autohotkey, docs_folder / 'Scripts' / "dismiss_reminders.ahk"])
 
 
 def inspect_events():
