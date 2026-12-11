@@ -1174,7 +1174,10 @@ def get_dl_ral_holidays(year: int = datetime.now().year, whole_days: bool = True
                 # Keep track of event titles for each half-day
                 part_day_name.setdefault(start.date(), set()).add(title)
             else:  # just add the datetime to the dict as-is
-                day_fraction = (end - start) / timedelta(days=1)
+                if match := re.findall(r'\(([\d\.]+)\)', title):  # e.g. "Privilege Day (0.5)"
+                    day_fraction = float(match[0])
+                else:
+                    day_fraction = (end - start) / timedelta(days=1)  # less reliable, e.g. appt from 1200-2300
                 return_dict[start] = (title, day_fraction * otl.hours_per_day)
         elif isinstance(start, date):
             key = start if whole_days else datetime(start.year, start.month, start.day)
@@ -1297,16 +1300,16 @@ if __name__ == '__main__':
         inspect_events()
     else:
         # change THIS BIT for testing!
-        # verbose = True
+        verbose = True
         # print(*sorted(list(get_dl_ral_holidays())), sep='\n')
         # print(*get_away_dates(end=1, user='thomas.smith2@stfc.ac.uk'), sep='\n')
-        clear_reminders()
+        # clear_reminders()
         # events = get_current_events(min_count=-1)
         # print(len(events))
         # print(*[event.Subject for event in events], sep='\n')
         # get_outlook()
         # inspect_events()
-        # holidays = get_dl_ral_holidays(2025) | get_dl_ral_holidays(2026)
-        # print(*('\t'.join((date.strftime('%d/%m/%Y'), description))
-        #         for date, (description, hours) in sorted(holidays.items())), sep='\n')
+        holidays = get_dl_ral_holidays(2026, whole_days=False)
+        print(*('\t'.join((date.strftime('%d/%m/%Y'), '%.1f' % hours, description))
+                for date, (description, hours) in sorted(holidays.items())), sep='\n')
         # print(*sorted(find_free_times()), sep='\n')
