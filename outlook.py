@@ -9,10 +9,11 @@ from pathlib import Path
 from time import sleep
 from typing import Protocol, Callable
 
+from govuk_bank_holidays.bank_holidays import BankHolidays
 from progress.bar import IncrementalBar, Bar
 
-from work_tools import floor_date, ceil_date
 from work_folders import docs_folder
+from work_tools import floor_date, ceil_date
 
 direct = sys.platform == 'win32'  # access Outlook directly on Windows
 if direct:
@@ -1149,8 +1150,13 @@ def get_dl_ral_holidays(year: int = datetime.now().year, whole_days: bool = True
     If clean_titles is True, converts Privilege Day and Compensating Leave to Privilege Day,
     and everything else to Bank Holiday."""
     # e.g. DL_RAL_Site_Holidays_2025.ics
-    filename = next(file for file in hr_info_folder.glob('DL_RAL*.ics') if int(file.stem[-4:]) == year)
-    calendar = Calendar.from_ical(filename.read_text(encoding='utf-8'))
+    if filename := next((file for file in hr_info_folder.glob('DL_RAL*.ics') if int(file.stem[-4:]) == year), ''):
+        calendar = Calendar.from_ical(filename.read_text(encoding='utf-8'))
+    else:
+        print('get_dl_ral_holidays: no ICS file found. Defaulting to UK bank holiday list.')
+        return {bh['date']: ('Bank Holiday', otl.hours_per_day)
+                for bh in BankHolidays().get_holidays(division=BankHolidays.ENGLAND_AND_WALES)
+                if bh['date'].year == year}
 
     # Mostly these are date values. HOWEVER, sometimes we get two events as two half-days. Let's deal with that.
     return_dict = {}
@@ -1309,7 +1315,7 @@ if __name__ == '__main__':
         # print(*[event.Subject for event in events], sep='\n')
         # get_outlook()
         # inspect_events()
-        holidays = get_dl_ral_holidays(2026, whole_days=False)
+        holidays = get_dl_ral_holidays(2027, whole_days=False)
         print(*('\t'.join((date.strftime('%d/%m/%Y'), '%.1f' % hours, description))
                 for date, (description, hours) in sorted(holidays.items())), sep='\n')
         # print(*sorted(find_free_times()), sep='\n')
