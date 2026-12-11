@@ -23,10 +23,7 @@ from work_folders import docs_folder, budget_folder
 from work_tools import StoredData, temp_copy
 
 site_holidays = outlook.get_dl_ral_holidays(otl.fy, whole_days=False)
-try:
-    site_holidays |= outlook.get_dl_ral_holidays(otl.fy + 1, whole_days=False)
-except StopIteration:  # not published yet!
-    pass
+site_holidays |= outlook.get_dl_ral_holidays(otl.fy + 1, whole_days=False)
 
 web = None
 verbose = False
@@ -460,6 +457,8 @@ class GroupMember:
         time_entries = []
         for day in range(5):
             for code, hours in bookings:
+                if code.project == '(no booking)':
+                    continue  # Christmas entries: some deliberately-blank bookings required
                 time_entry_id = randint(10 ** 15, 10 ** 16 - 1)  # random ID number: ensure 16 digits
 
                 def field_value_dict(x: int, value: str) -> dict[str, str]:
