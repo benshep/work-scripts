@@ -19,15 +19,35 @@ from pushbullet_api_key import api_key  # local file, keep secret!
 from work_folders import downloads_folder, docs_folder
 
 
-def run_otl_calculator(weeks_ahead: int = 0, do_cards: bool = True,
+def run_otl_calculator(weeks_ahead: int | None = None, do_cards: bool = True,
                        which_members: list[str] | None = None, **kwargs) -> tuple[str, str] | datetime | None:
     """Iterate through staff, listing the hours to upload for new OTL cards required.
     do_cards = True: attempt to submit cards automatically using selenium.
-    do_cards = False: just output a web page with links to manually submit cards."""
+    do_cards = False: just output a web page with links to manually submit cards.
+    weeks_ahead: 0 = just this week. None = choose automatically, book further ahead when I'm planned to be away."""
     # staff.verbose = True
     for member in members:
         if which_members is None or member.known_as in which_members:
             member.update_off_days(force_reload=False)
+    if weeks_ahead is None:  # am I off in the coming weeks?
+        today = date.today()
+        monday = today - timedelta(days=today.weekday())
+        weeks_ahead = 0
+        my_days_off = {day.date() for day in outlook.get_away_dates(0, 30)}  # convert from pywintypes
+        my_days_off |= staff.site_holidays.keys()
+        while True:
+            week_start = monday + timedelta(days=7 * (weeks_ahead + 1))
+            thursday = week_start + timedelta(days=3)
+            friday = week_start + timedelta(days=4)
+            if thursday in my_days_off and friday in my_days_off:
+                weeks_ahead += 1
+                print(f'Away Thu and Fri of w/b {week_start} - booking {weeks_ahead=}')
+            elif thursday.day in (1, 2, 3):
+                weeks_ahead += 1
+                print(f'Week beginning {week_start} has month end on Mon/Tue/Wed - booking {weeks_ahead=}')
+            else:
+                break
+
     cards_to_book = 0
     cards_submitted = 0
     links_filename = downloads_folder / 'otl_upload_links.html'
@@ -73,7 +93,7 @@ def run_otl_calculator(weeks_ahead: int = 0, do_cards: bool = True,
                 hours_booked = member.hours_for_week(start) or submitted_card.total_hours
                 hours_needed = sum(member.hours_needed(start + timedelta(days=day)) for day in range(5))
                 if hours_needed - hours_booked > 0.01:
-                    print(f'{member.known_as} {start.strftime("%d/%m/%Y")}: {hours_booked=:.2f}, {hours_needed=:.2f}')
+                    print(f'{start} {member.known_as}: {hours_booked=:.2f}, {hours_needed=:.2f}')
                     card_body, copy_text, header_columns = member.otl_upload_page(start)
                     done_card = False
                     # only submit a card if there are zero hours booked
@@ -306,9 +326,11 @@ def check_keys():
 if __name__ == '__main__':
     # staff.verbose = True
     # check_keys()
-    print(*run_otl_calculator(weeks_ahead=1, do_cards=True,
-                             # which_members=['Neil'],
-                             ), sep='\n')
+    print(*run_otl_calculator(
+        # weeks_ahead=1,
+        do_cards=False,
+        # which_members=['Neil'],
+    ), sep='\n')
     # workforce_planning()
     # print(leave_cross_check())
     # print(check_in())

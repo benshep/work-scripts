@@ -1150,10 +1150,12 @@ def get_dl_ral_holidays(year: int = datetime.now().year, whole_days: bool = True
     If clean_titles is True, converts Privilege Day and Compensating Leave to Privilege Day,
     and everything else to Bank Holiday."""
     # e.g. DL_RAL_Site_Holidays_2025.ics
-    if filename := next((file for file in hr_info_folder.glob('DL_RAL*.ics') if int(file.stem[-4:]) == year), ''):
+    ics_files = list(hr_info_folder.glob('*.ics'))
+    if filename := next((f for f in ics_files if f.stem.startswith('DL_RAL') and f.stem.endswith(str(year))), ''):
         calendar = Calendar.from_ical(filename.read_text(encoding='utf-8'))
     else:
-        print('get_dl_ral_holidays: no ICS file found. Defaulting to UK bank holiday list.')
+        print(*ics_files, sep='\n')
+        print(f'get_dl_ral_holidays: no ICS file found for {year}. Defaulting to UK bank holiday list.')
         return {bh['date']: ('Bank Holiday', otl.hours_per_day)
                 for bh in BankHolidays().get_holidays(division=BankHolidays.ENGLAND_AND_WALES)
                 if bh['date'].year == year}
