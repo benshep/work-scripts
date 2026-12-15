@@ -131,26 +131,8 @@ def run_otl_calculator(weeks_ahead: int = 0, do_cards: bool = True,
                     links_file.write(card_body)
                     links_file.write('        </section>')
                 start += timedelta(days=7)
-        # language=javascript
-        copy_code = '''
-                    function copyText(button, s, grid = false) {
-                        const originalText = button.textContent;
-                        var text = s.replaceAll(';', '\\n');
-                        if (grid) {
-                            text = text.replaceAll(',', '\\t\\t\\t');
-                        }
-                        navigator.clipboard.writeText(text).then(() => {
-                            button.textContent = "✔️ Copied";
-                            setTimeout(() => {
-                                button.textContent = originalText;
-                            }, 2000);
-                        });
-                    }
-                    function toggleCard(header) {
-                        const card = header.closest('.card');
-                        card.classList.toggle('collapsed');
-                    } \
-                    '''
+        js_file = folder / 'copy_code.js'
+        copy_code = js_file.read_text()
         # language=HTML
         links_file.write(f'''
     </main>
@@ -175,7 +157,7 @@ def leave_cross_check(**kwargs):
                 if not_in_oracle:
                     toast += f'{member.known_as}: {not_in_oracle=}, {not_in_outlook=}\n'
                     output_file.write(output)
-    return (toast, output_filename) if toast else toast
+    return (toast, Path(output_filename)) if toast else toast
 
 
 def show_leave_dates():
@@ -324,9 +306,9 @@ def check_keys():
 if __name__ == '__main__':
     # staff.verbose = True
     # check_keys()
-    print(run_otl_calculator(weeks_ahead=1, do_cards=True,
-                             which_members=['Alex B'],
-                             ))
+    print(*run_otl_calculator(weeks_ahead=1, do_cards=True,
+                             # which_members=['Neil'],
+                             ), sep='\n')
     # workforce_planning()
     # print(leave_cross_check())
     # print(check_in())
