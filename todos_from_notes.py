@@ -29,7 +29,7 @@ def todos_from_notes(**kwargs):
         for match in re.finditer(r'(.*)\*\*Actions?[ \-.:]+(.{4,})\*\*(.*)', text):  # text in bold
             action_name = match[2].strip('. ')  # remove full stops from action name
             action_name = action_name[0].upper() + action_name[1:]  # Sentence case.
-            if (file_record := f'{file}\t{action_name}\n') in actions_added:
+            if (file_record := f'{file.name}\t{action_name}\n') in actions_added:
                 continue  # already done this one!
             folder_names = (part.lower() for part in file.parent.parts[-2:])  # e.g. C:\users\ben\docs\temp -> docs, temp
             meeting_title = file.stem[11:]  # the bit between the date and the file extension
@@ -39,7 +39,7 @@ def todos_from_notes(**kwargs):
 
             toast += action_name + '\n'
             card = new_list.add_card(name=action_name, desc=desc)
-            open(notes_checked, 'a').write(file_record)
+            notes_checked.open('a').write(file_record)
             for label in labels:
                 if label.name.lower() in folder_names:
                     print(label.name)
