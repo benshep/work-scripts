@@ -160,6 +160,8 @@ def run_otl_calculator(weeks_ahead: int | None = None, do_cards: bool = True,
 </body>
 </html>
                          ''')
+    if auth:  # print summary of cards done
+        oracle.get_timecards_via_requests(auth, previous_cards)
     if cards_submitted or cards_to_book:
         return f'{cards_submitted=}\n{cards_to_book=}', links_filename
     return None

@@ -47,6 +47,7 @@ rest_url = f'https://{oracle_server}/hcmRestApi/rest/rv:64e03fef-143a-4f25-a5e4-
 rest_url_2 = f'https://{oracle_server}/hcmRestApi/rest/rv:1b5925c3-22f9-4649-a548-b23343089110/en/{rest_ip}:9'
 rest_url_3 = f'https://{oracle_server}/hcmRestApi/rest/rv:176fdae0-8f76-4022-b204-e2d7e7c5fbbd/en/{rest_ip}:9'
 rest_url_alt = f'https://{oracle_server}/hcmRestApi/redwood/{rest_ip}'
+rest_url_alt_2 = f'https://{oracle_server}/hcmRestApi/resources/{rest_ip}'
 apps: dict[tuple[str, ...], str] = {
     ('obi',): f'https://obi.ssc.rcuk.ac.uk/analytics/saw.dll?dashboard&PortalPath={quoted_path}',  # TODO: update?
     ('taleo',): "https://careersportal.taleo.net/enterprise/fluid?isNavigationCompleted=true",
@@ -261,6 +262,9 @@ class Timecard:
     def __repr__(self):
         return f'Timecard({self.name}, {self.week_beginning.strftime("%d/%m/%Y")}, {self.status}, {self.total_hours})'
 
+    def __eq__(self, other):
+        return self.id == other.id
+
 
 def get_all_timecards(web: WebDriver | None = None) -> list[Timecard]:
     if web is None:
@@ -268,7 +272,7 @@ def get_all_timecards(web: WebDriver | None = None) -> list[Timecard]:
     return get_team_cards(web, True) + get_team_cards(web, False)
 
 
-def get_timecards_via_requests(auth: str) -> list[Timecard]:
+def get_timecards_via_requests(auth: str, previous_cards: list[Timecard] | None = None) -> list[Timecard]:
     """Use requests to get previously-submitted time cards."""
     url = rest_url_alt + '/timeCardSearches'
     start = datetime.today() - timedelta(days=30)
@@ -292,7 +296,8 @@ def get_timecards_via_requests(auth: str) -> list[Timecard]:
     people = set(card.name for card in cards)
     print(*[d.strftime('%d/%m') for d in dates], sep='\t')
     for name in people:
-        print(*[(next(('%.0f' % card.total_hours for card in cards
+        print(*[(next((('%.0f' % card.total_hours) + ('*' if previous_cards and card not in previous_cards else ' ')
+                       for card in cards
                        if card.name == name and card.week_beginning == date), '-')).rjust(5)
                 for date in dates], name, sep='\t')
     return cards
@@ -349,8 +354,10 @@ def key_lookup(auth, project: str, task: str = '') -> tuple[str | None, str | No
         return project_key, None
 
 if __name__ == '__main__':
-    web = go_to_oracle_page('team_timecards', wired=True, show_window=Visibility.MAXIMIZED)
-    print(key_lookup(web.auth, 'STGA00243', '01'))
+    web = go_to_oracle_page('team_timecards', wired=True, show_window=Visibility.HIDDEN)
+    # print(key_lookup(web.auth, 'STGA00243', '01'))
+    cards = get_timecards_via_requests(web.auth)
+    get_timecards_via_requests(web.auth, cards[:10])
     web.quit()
     # print(web.auth)
     # sleep(100)
