@@ -43,11 +43,15 @@ quoted_path = quote('/shared/STFC Shared/_portal/STFC Projects', safe='')
 oracle_server = 'fa-evzn-saasfaukgovprod1.fa.ocs.oraclecloud.com'
 fusion_url = f'https://{oracle_server}/fscmUI/redwood/'
 rest_ip = '11.13.18.05'
-rest_url = f'https://{oracle_server}/hcmRestApi/rest/rv:64e03fef-143a-4f25-a5e4-b1c27ad4efea/en/{rest_ip}:9'
-rest_url_2 = f'https://{oracle_server}/hcmRestApi/rest/rv:1b5925c3-22f9-4649-a548-b23343089110/en/{rest_ip}:9'
-rest_url_3 = f'https://{oracle_server}/hcmRestApi/rest/rv:176fdae0-8f76-4022-b204-e2d7e7c5fbbd/en/{rest_ip}:9'
-rest_url_alt = f'https://{oracle_server}/hcmRestApi/redwood/{rest_ip}'
-rest_url_alt_2 = f'https://{oracle_server}/hcmRestApi/resources/{rest_ip}'
+rvs = {
+    "submit_team_card": '64e03fef-143a-4f25-a5e4-b1c27ad4efea',
+    "time_card_info": '1b5925c3-22f9-4649-a548-b23343089110',
+    'payslips': '176fdae0-8f76-4022-b204-e2d7e7c5fbbd',
+    'submit_my_card': '2c58f113-c1d7-4c17-8a7b-db79baf0f1fa',
+}
+rest_urls = {key: f'https://{oracle_server}/hcmRestApi/rest/rv:{rv}/en/{rest_ip}:9' for key, rv in rvs.items()}
+rest_urls['time_card_search'] = f'https://{oracle_server}/hcmRestApi/redwood/{rest_ip}'
+rest_urls["person_lookup"] = f'https://{oracle_server}/hcmRestApi/resources/{rest_ip}'
 apps: dict[tuple[str, ...], str] = {
     ('obi',): f'https://obi.ssc.rcuk.ac.uk/analytics/saw.dll?dashboard&PortalPath={quoted_path}',  # TODO: update?
     ('taleo',): "https://careersportal.taleo.net/enterprise/fluid?isNavigationCompleted=true",
@@ -108,7 +112,8 @@ def go_to_oracle_page(*links: str,
     # Allow pasting using Ctrl-V
     edge_options.add_experimental_option("prefs", {
         "profile.default_content_setting_values.clipboard": 1,
-        "profile.content_settings.exceptions.clipboard": {"[*.],*": {"setting": 1}} # 1 = Allow explicitly across all domains
+        "profile.content_settings.exceptions.clipboard": {"[*.],*": {"setting": 1}}
+        # 1 = Allow explicitly across all domains
     })
     if manual_login:
         print(f'This script will now launch a browser window ({browser.name.title()}) to log in to Oracle.')
@@ -274,7 +279,7 @@ def get_all_timecards(web: WebDriver | None = None) -> list[Timecard]:
 
 def get_timecards_via_requests(auth: str, previous_cards: list[Timecard] | None = None) -> list[Timecard]:
     """Use requests to get previously-submitted time cards."""
-    url = rest_url_alt + '/timeCardSearches'
+    url = rest_urls['time_card_search'] + '/timeCardSearches'
     start = datetime.today() - timedelta(days=30)
     end = start + timedelta(days=90)
     mars = 'STFC - ASTeC Magnetics and Radiation Sources'
@@ -294,7 +299,7 @@ def get_timecards_via_requests(auth: str, previous_cards: list[Timecard] | None 
              for card in data['items'] if card.get('department', '') == mars]
     dates = sorted(set(card.week_beginning for card in cards))
     people = set(card.name for card in cards)
-    print(*[d.strftime('%d/%m') for d in dates], sep='\t')
+    print(*[d.strftime('%d/%m') for d in dates], '* = new card' if previous_cards else '', sep='\t')
     for name in people:
         print(*[(next((('%.0f' % card.total_hours) + ('*' if previous_cards and card not in previous_cards else ' ')
                        for card in cards
@@ -329,7 +334,7 @@ def key_lookup(auth, project: str, task: str = '') -> tuple[str | None, str | No
     :return:
     """
     query = f'findByWord;SearchTerm={project},TcfId=300000012272551,UserType=LINE_MANAGER,PersonId=100000020417760,StartDate=2026-10-26,EndDate=2026-11-01,BindTcfId1=300000012272549,BindTcf1Value=300000117981407'
-    url = f'{rest_url}/timeCardFieldValues?onlyData=true&offset=0&limit=25&finder=' + quote(query)
+    url = f'{rest_urls["submit_team_card"]}/timeCardFieldValues?onlyData=true&offset=0&limit=25&finder=' + quote(query)
     response = requests.get(url, headers={'Authorization': auth})
     data = response.json()
     for item in data['items']:
@@ -342,7 +347,7 @@ def key_lookup(auth, project: str, task: str = '') -> tuple[str | None, str | No
 
     # search for a task code starting with 01 from project code STGA00243 (project key = 300000250508299)
     query = f'findByWord;SearchTerm={task},TcfId=300000012272555,UserType=LINE_MANAGER,PersonId=100000020417760,StartDate=2026-10-26,EndDate=2026-11-01,BindTcfId1=300000012272551,BindTcfId2=300000012272549,BindTcf1Value={project_key},BindTcf2Value=300000117981407'
-    url = f'{rest_url}/timeCardFieldValues?onlyData=true&offset=0&limit=25&finder=' + quote(query)
+    url = f'{rest_urls["submit_team_card"]}/timeCardFieldValues?onlyData=true&offset=0&limit=25&finder=' + quote(query)
     response = requests.get(url, headers={'Authorization': auth})
     data = response.json()
     for item in data['items']:
@@ -352,6 +357,7 @@ def key_lookup(auth, project: str, task: str = '') -> tuple[str | None, str | No
             return project_key, task_key
     else:
         return project_key, None
+
 
 if __name__ == '__main__':
     web = go_to_oracle_page('team_timecards', wired=True, show_window=Visibility.HIDDEN)

@@ -161,6 +161,7 @@ def run_otl_calculator(weeks_ahead: int | None = None, do_cards: bool = True,
 </html>
                          ''')
     if auth:  # print summary of cards done
+        sleep(10)  # give the new ones time to register in the system
         oracle.get_timecards_via_requests(auth, previous_cards)
     if cards_submitted or cards_to_book:
         return f'{cards_submitted=}\n{cards_to_book=}', links_filename
@@ -330,7 +331,7 @@ if __name__ == '__main__':
     # check_keys()
     print(*run_otl_calculator(
         # weeks_ahead=1,
-        do_cards=False,
+        # do_cards=False,
         # which_members=['Neil'],
     ), sep='\n')
     # workforce_planning()

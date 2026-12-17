@@ -98,11 +98,13 @@ class GroupMember:
     """Oracle Fusion assignment ID."""
     booking_plan: otl.BookingPlan
     """OTL booking plan for staff member."""
+    is_me: bool
+    """True if the staff member is myself."""
 
     def __init__(self, name: str | tuple[str, str], person_number: int, email: str = '', title: str = 'Doctor',
                  person_id: int = 0, assignment_id: int = 0,
                  known_as: str = '', booking_plan: otl.BookingPlan = None,
-                 ignore_days: set[date] = None):
+                 ignore_days: set[date] = None, is_me: bool = False):
         """A member of staff.
         :param name: Full name as listed in Oracle Fusion. Supply as a string "first_name surname",
         or use tuple of (first_name, surname) if either have extra spaces in (e.g. Juan Antonio Gomez Moriano).
@@ -128,6 +130,7 @@ class GroupMember:
         self.off_days = site_holidays.copy()  # need an independent copy of it, since we'll be making changes!
         self.new_bookings = Counter()
         self.ignore_days = ignore_days or set()
+        self.is_me = is_me
 
     def __repr__(self):
         return f"GroupMember('{self.name}', person_number={self.person_number}, email='{self.email}', " \
@@ -176,7 +179,7 @@ class GroupMember:
         outlook_days -= site_holidays.keys()  # don't include bank holidays
         oracle_days = {day for day, (absence_type, hrs) in self.get_oracle_leave_dates().items()
                        if start <= day <= end and absence_type in ('Annual Leave', 'Special Leave - Paid')}
-        url = oracle.apps[('add_absences',)] if self.known_as == 'Ben' else ''
+        url = oracle.apps[('add_absences',)] if self.is_me else ''
         output = f'{self.known_as} {url}\n\t\tOutlook\tOracle\n'
         in_either = outlook_days | oracle_days
         for day in sorted(in_either):
@@ -366,12 +369,17 @@ class GroupMember:
             code_display_name = code.project
             if code.fusion_name:
                 code_display_name += ' - ' + code.fusion_name
+            if not code.project_key:  # language=html
+                code_display_name += ' <span title="No Fusion project key">⚠️</span>'
+            task_display_name = code.task
+            if not code.task_key:  # language=html
+                task_display_name += ' <span title="No Fusion task key">⚠️</span>'
             # language=HTML
             table_body += f'''
                                 <tr>
                                     <td>{i + 1}</td>
                                     <td>{code_display_name}</td>
-                                    <td>{code.task}</td>
+                                    <td>{task_display_name}</td>
                                     <td>{code.hours_type}</td>
         '''
             row = []
@@ -438,7 +446,7 @@ class GroupMember:
             fields = quote('timeCards,timeCardLayouts.timeCardFields,timeCards.timeEntries')
             finder = quote(
                 f'findByTimeCardId;UserContext=LINE_MANAGER,TimeCardId={card_id},AsOfDate={start.isoformat()},')
-            url = oracle.rest_url_2 + f'/timeCardEntryDetails?expand={fields}&finder={finder}&limit=5000&onlyData=true'
+            url = f'{oracle.rest_urls["time_card_info"]}/timeCardEntryDetails?expand={fields}&finder={finder}&limit=5000&onlyData=true'
             response = requests.get(url, headers=headers)
             data = response.json()
             try:
@@ -467,10 +475,12 @@ class GroupMember:
                             "TimeEntryId": str(time_entry_id),
                             "Value": value}
 
+                if not (code.project_key and code.task_key):
+                    raise ValueError('No project key or task key specified', code)
                 entry: dict[str, int | str | None] = {
                     "EntryDate": (start_time + timedelta(days=day)).replace(tzinfo=None).isoformat(),
                     "TimeEntryId": str(time_entry_id), "TimeEntryVersion": 0,
-                    "UnitOfMeasure": "HR", "Measure": hours[day],
+                    "UnitOfMeasure": "HR", "Measure": round(hours[day], 2),
                     "timeCardFieldValues": [
                         field_value_dict(49, str(self.assignment_id)),
                         field_value_dict(51, code.project_key),
@@ -490,12 +500,12 @@ class GroupMember:
             "TimeCardVersion": current_version + 1, "PersonId": str(self.person_id),
             "StartDate": start_time.isoformat(), "StopDate": end_time.isoformat(timespec='milliseconds'),
             "ProcessMode": "TIME_SUBMIT", "timeEntries": time_entries,
-            "UserContext": "LINE_MANAGER", "IgnoreWarningsFlag": True
+            "UserContext": "WORKER" if self.is_me else "LINE_MANAGER", "IgnoreWarningsFlag": True
         }
         if card_id:  # card already exists: need to give reason for change (reason is "Data Correction")
             params["changeAuditReasons"] = [{"ChangeAuditReasonCodeForAllChanges": "SHARP_DATA_C"}]
 
-        url = oracle.rest_url + '/timeCards'
+        url = oracle.rest_urls['submit_my_card' if self.is_me else 'submit_team_card'] + '/timeCards'
         response = requests.post(url, headers=headers, json=params)
         # print(url)
         # print(params)
@@ -606,7 +616,7 @@ def screenshot(web: WebDriver, screenshot_folder: Path | None = None):
 
 
 def person_lookup(auth, search: str):
-    url = f'{oracle.rest_url_alt_2}/workersLov'
+    url = f'{oracle.rest_urls["person_lookup"]}/workersLov'
     params = {
         'fields': 'AssignmentId,PersonId,DisplayName,AssignmentName,WorkEmailAddress,PersonNumber',
         'finder': 'findByAction;' + ','.join([

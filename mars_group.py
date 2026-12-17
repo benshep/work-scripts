@@ -79,7 +79,7 @@ dae = otl.Code('STGA02000', '03', 'ISPF INDIA DAE', end=date(2026, 9, 30),
                project_key='300000105705826', task_key='100000026596483')
 
 members: list[GroupMember] = [
-    GroupMember('Ben Shepherd', 207835,
+    GroupMember('Ben Shepherd', 207835, is_me=True,
                 person_id=100000020410836, assignment_id=300000117877863,
                 title='Mr',
                 booking_plan=otl.BookingPlan([
